@@ -174,7 +174,7 @@ table.ledger tr.tot td{font-weight:700;color:var(--gold);border-bottom:none}
 /* =========================================================
    Call to Artists — personal open-call deadline tracker
    ========================================================= */
-const BUILD = 'v0.4.0 · build 6 · 2026-10-25';
+const BUILD = 'v0.5.0 · build 7 · 2026-12-02';
 const SEED_VERSION = 5;
 const AQ_URL = 'https://artquest.org.uk/opportunities/';
 const STORE_KEY = 'cta.data.v1';
@@ -403,7 +403,7 @@ const SEED_FIELDS = ['commission','region','title','organiser','url','source','s
 
 /* ---------- State ---------- */
 let DB = { seedVersion: 0, items: [], settings: {
-  reminders: [28, 7, 1], calendarId: null, calendarName: '', notify: true, notifyTime: '09:00',
+  reminders: [28, 7, 1], calendarId: null, calendarName: '', notify: true, notifyTime: '09:00', weekly: true, weeklyTime: '09:00',
   widgetScope: 'tracked', lastArtquest: null, lastArtquestCount: null, lastArtquestError: ''
 }};
 let FILTER = 'upcoming';
@@ -497,6 +497,7 @@ function save(){
     try { localStorage.setItem(STORE_KEY, raw); } catch (e) {}
     try { if (P.Prefs) await P.Prefs.set({ key: STORE_KEY, value: raw }); } catch (e) {}
     syncWidget();
+    syncSummary();
     rescheduleNotifications();
   }, 400);
 }
@@ -640,6 +641,14 @@ function renderSettings(){
     <div class="set-row"><div class="t">App reminders for tracked calls<small>7 days and 1 day before, alongside calendar alerts</small></div>
       <button class="switch ${s.notify ? 'on' : ''}" data-act="toggleNotify" aria-label="Toggle app reminders"></button></div>
     <div class="set-row"><div class="t">Reminder time</div><input class="in" type="time" style="width:140px" id="notifyTime" value="${esc(s.notifyTime)}"></div>
+  </div>
+  <div class="section-h">Weekly summary</div>
+  <div class="set">
+    <div class="set-row"><div class="t">Sunday summary notification<small>Every selected call’s upcoming dates, with days remaining</small></div>
+      <button class="switch ${s.weekly ? 'on' : ''}" data-act="toggleWeekly" aria-label="Toggle weekly summary"></button></div>
+    <div class="set-row"><div class="t">Sends on Sundays at</div><input class="in" type="time" style="width:140px" id="weeklyTime" value="${esc(s.weeklyTime || '09:00')}"></div>
+    <div class="set-row"><div class="t">See it now<small>Preview in the app, or send a test notification</small></div>
+      <button class="btn small" data-act="summary">Preview</button><button class="btn small" data-act="weeklyTest">Test</button></div>
   </div>
   <div class="section-h">Home-screen widget</div>
   <div class="set">
@@ -1015,6 +1024,56 @@ function syncWidget(){
   P.Cta.setWidgetData({ json: JSON.stringify(out.slice(0, 12)) }).catch(() => {});
 }
 
+
+/* ---------- Weekly summary (Sunday notification) ---------- */
+function summaryRows(){
+  const t = today(), rows = [], watch = [];
+  for (const i of shown()) {
+    const ms = (i.milestones || []).filter(m => (m.end || m.date) >= t);
+    if (!ms.length) { if (i.kind === 'watch' || !(i.milestones || []).length) watch.push(i); continue; }
+    for (const m of ms) rows.push({ i, m, days: daysUntil(m.date), endDays: daysUntil(m.end || m.date), ongoing: m.date < t });
+  }
+  rows.sort((a, b) => (a.ongoing ? 0 : a.days) - (b.ongoing ? 0 : b.days) || a.m.date.localeCompare(b.m.date));
+  return { rows, watch };
+}
+let notifAsked = false;
+function syncSummary(){
+  if (!isNative) return;
+  const { rows, watch } = summaryRows();
+  const out = rows.map(({ i, m }) => ({ title: i.title, label: CORE_SET.has(m.type) ? (CORE.find(c => c[0] === m.type)[1]) : mLabel(m), type: m.type, date: m.date, end: m.end || '', time: m.time ? m.time + (m.tz && TZ_SHORT[m.tz] ? ' ' + TZ_SHORT[m.tz] : '') : '' }))
+    .concat(watch.map(i => ({ title: i.title, watch: true })));
+  P.Cta.setSummaryData({ json: JSON.stringify(out) }).catch(() => {});
+  const [h, mi] = (DB.settings.weeklyTime || '09:00').split(':').map(Number);
+  P.Cta.configureWeekly({ enabled: !!DB.settings.weekly, hour: h, minute: mi }).catch(() => {});
+  if (DB.settings.weekly && !notifAsked && P.Notif) {
+    notifAsked = true;
+    P.Notif.checkPermissions().then(p => { if (p.display !== 'granted') return P.Notif.requestPermissions(); }).catch(() => {});
+  }
+}
+function openSummary(){
+  CUR = null;
+  const { rows, watch } = summaryRows();
+  const line = r => {
+    const lab = CORE_SET.has(r.m.type) ? CORE.find(c => c[0] === r.m.type)[1] : mLabel(r.m);
+    const d = r.ongoing ? r.endDays : r.days;
+    const cls = r.m.type === 'deadline' ? (d <= 7 ? 'urgent' : d <= 28 ? 'soon' : '') : '';
+    return `<button class="card" data-open="${esc(r.i.id)}" style="padding:10px 12px"><div class="count ${cls}" style="width:52px"><b style="font-size:22px">${d}</b><small>${r.ongoing ? 'days left' : d === 1 ? 'day' : 'days'}</small></div>
+      <div style="min-width:0;flex:1"><h3 style="font-size:14.5px">${esc(r.i.title)}</h3><p class="next" style="margin-top:3px">${esc(lab)} · ${r.ongoing ? 'on now, until ' + fmtDate(r.m.end) : mWhen(r.m)}</p></div></button>`;
+  };
+  const week = rows.filter(r => r.ongoing || r.days <= 6), later = rows.filter(r => !r.ongoing && r.days > 6);
+  const nd = rows.filter(r => r.m.type === 'deadline' && !r.ongoing);
+  openSheet(`<h2>Your week ahead</h2>
+    <p class="sub">${fmtDate(today(), true)} · ${rows.length} upcoming date${rows.length === 1 ? '' : 's'} across ${new Set(rows.map(r => r.i.id)).size} selected call${new Set(rows.map(r => r.i.id)).size === 1 ? '' : 's'}${nd.length ? ` · next deadline in ${nd[0].days} day${nd[0].days === 1 ? '' : 's'}` : ''}</p>
+    ${week.length ? `<div class="section-h">This week</div><div class="list">${week.map(line).join('')}</div>` : '<div class="note">Nothing due in the next 7 days.</div>'}
+    ${later.length ? `<div class="section-h">Coming up</div><div class="list">${later.map(line).join('')}</div>` : ''}
+    ${watch.length ? `<div class="section-h">Watch-list · awaiting dates</div><div class="note">${watch.map(i => esc(i.title)).join('<br>')}</div>` : ''}
+    <div class="row-btns" style="margin-top:16px"><button class="btn primary" data-close>Done</button></div>`);
+}
+async function checkOpen(){
+  if (!isNative) return;
+  try { const r = await P.Cta.consumeOpen(); if (r && r.open === 'summary') openSummary(); } catch (e) {}
+}
+
 /* ---------- Artquest ---------- */
 function parseArtquest(html){
   const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -1234,6 +1293,18 @@ document.addEventListener('click', async e => {
     case 'refresh': refreshArtquest(true); break;
     case 'export': exportData(); break;
     case 'browse': openBrowse(); break;
+    case 'summary': openSummary(); break;
+    case 'toggleWeekly': DB.settings.weekly = !DB.settings.weekly; save(); renderSettings(); toast(DB.settings.weekly ? 'Sunday summary on' : 'Sunday summary off'); break;
+    case 'weeklyTest': {
+      if (!isNative) { openSummary(); break; }
+      syncSummary();
+      try {
+        const p0 = await P.Notif.checkPermissions();
+        if (p0.display !== 'granted') { const r = await P.Notif.requestPermissions(); if (r.display !== 'granted') { toast('Notifications are off for this app — allow them in Android settings'); break; } }
+        setTimeout(async () => { const r = await P.Cta.weeklyNow(); toast(r.sent ? 'Test summary sent — check your notifications' : 'Nothing to send yet — tick some calls in Browse'); }, 500);
+      } catch (e) { toast('Could not send the test'); }
+      break;
+    }
     case 'workAdd': readSales(); (CUR.works ||= []).push({ title: '', price: '', sold: false }); document.getElementById('salesBox').innerHTML = salesHTML(CUR);
       document.querySelector('#salesBox [data-work]:last-of-type [data-w="title"]')?.focus(); save(); break;
     case 'workDel': readSales(); CUR.works.splice(+t.dataset.k, 1); document.getElementById('salesBox').innerHTML = salesHTML(CUR); save(); break;
@@ -1258,6 +1329,7 @@ document.addEventListener('change', e => {
     save(); renderSettings(); toast('Reminders: ' + DB.settings.reminders.join(', ') + ' days before');
   }
   if (e.target.id === 'notifyTime' && e.target.value) { DB.settings.notifyTime = e.target.value; save(); }
+  if (e.target.id === 'weeklyTime' && e.target.value) { DB.settings.weeklyTime = e.target.value; save(); toast('Sunday summary at ' + e.target.value); }
   if (e.target.id === 'importFile' && e.target.files[0]) importData(e.target.files[0]);
   if (e.target.closest && e.target.closest('#salesBox') && (e.target.type === 'checkbox' || e.target.id === 'commRate')) { refreshSales(false); return; }
   if (e.target.dataset && e.target.dataset.inc) {
@@ -1272,6 +1344,7 @@ document.addEventListener('visibilitychange', () => {
   if (Date.now() - last > 12 * 3600e3) refreshArtquest(false);
 });
 window.addEventListener('ctaShare', checkShare);
+window.addEventListener('ctaOpen', checkOpen);
 
 /* ---------- Boot ---------- */
 (async function boot(){
@@ -1281,6 +1354,7 @@ window.addEventListener('ctaShare', checkShare);
   if (isNative) {
     try { await P.Cta.scheduleRefresh(); } catch (e) {}
     checkShare();
+    checkOpen();
     if (Date.now() - (DB.settings.lastArtquest || 0) > 12 * 3600e3) refreshArtquest(false);
   }
 })();

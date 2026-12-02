@@ -52,6 +52,7 @@ public class CtaNativePlugin extends Plugin {
 
     private String pendingShareText = null;
     private String pendingShareSubject = null;
+    private String pendingOpen = null;
 
     @Override
     public void load() {
@@ -65,10 +66,18 @@ public class CtaNativePlugin extends Plugin {
         if (pendingShareText != null) {
             getBridge().triggerWindowJSEvent("ctaShare");
         }
+        if (pendingOpen != null) {
+            getBridge().triggerWindowJSEvent("ctaOpen");
+        }
     }
 
     private void readShareIntent(Intent intent) {
         if (intent == null) return;
+        String open = intent.getStringExtra(WeeklySummary.EXTRA_OPEN);
+        if (open != null) {
+            pendingOpen = open;
+            intent.removeExtra(WeeklySummary.EXTRA_OPEN);
+        }
         if (Intent.ACTION_SEND.equals(intent.getAction()) && "text/plain".equals(intent.getType())) {
             pendingShareText = intent.getStringExtra(Intent.EXTRA_TEXT);
             pendingShareSubject = intent.getStringExtra(Intent.EXTRA_SUBJECT);
@@ -280,6 +289,39 @@ public class CtaNativePlugin extends Plugin {
     }
 
     // ---------- Background refresh ----------
+
+    // ---------- Weekly summary ----------
+
+    /** Opened from a notification? Returns {open:"summary"} once. */
+    @PluginMethod
+    public void consumeOpen(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("open", pendingOpen);
+        pendingOpen = null;
+        call.resolve(ret);
+    }
+
+    /** json: JSON array of {title,label,type,date,end?,time?} or {title,watch:true}. */
+    @PluginMethod
+    public void setSummaryData(PluginCall call) {
+        WeeklySummary.saveItems(getContext(), call.getString("json", "[]"));
+        call.resolve();
+    }
+
+    /** enabled, hour, minute: Sunday at this time. */
+    @PluginMethod
+    public void configureWeekly(PluginCall call) {
+        Boolean en = call.getBoolean("enabled", true);
+        WeeklySummary.configure(getContext(), en == null || en, call.getInt("hour", 9), call.getInt("minute", 0));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void weeklyNow(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("sent", WeeklySummary.notifyNow(getContext()));
+        call.resolve(ret);
+    }
 
     @PluginMethod
     public void scheduleRefresh(PluginCall call) {

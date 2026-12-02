@@ -2,7 +2,7 @@
 
 Personal Android app that tracks UK open calls for artists, plus US miniature exhibitions: deadlines, hand-in days, private views and fees. It adds dates to your calendar with reminders and shows a countdown widget on the home screen.
 
-**Build:** v0.4.0 (build 6, 2026-10-25) is shown on the Settings screen.
+**Build:** v0.5.0 (build 7, 2026-12-02) is shown on the Settings screen.
 
 ## What it does
 
@@ -14,6 +14,7 @@ Personal Android app that tracks UK open calls for artists, plus US miniature ex
 | New calls | Reads the Artquest opportunities page on the phone (native HTTP, no server). Rechecks every 12 h when opened, and a daily background check sends a notification when new listings appear. |
 | Other sites | Share a page from Chrome or email into the app (Share → Call to Artists). Dates in the text are detected for you to confirm. CuratorSpace and a-n are not scraped, because of their terms and the a-n members-only paywall. |
 | Calendar | Writes directly to the Samsung or Google calendar you choose, with reminders 28, 7 and 1 days before (editable). A Google calendar shows in both apps. |
+| Sunday summary | A notification every Sunday (default 09:00, set in Settings) listing every selected call's upcoming dates with days remaining, split into This week / Coming up, plus watch-list calls awaiting dates. Built on the phone when it fires, so counts are current even if the app hasn't been opened; re-armed after a restart. Tap it for the full list. Settings has Preview and Test. |
 | Widget | Home-screen countdown to the next deadline, followed by the one after it. |
 | Tracker | Interested → Preparing → Submitted → Pre-selected → Selected / Not selected → Delivered → Sold / Collected. |
 | Artwork & sales | Per call: list each artwork and its sale price. The app deducts the commission (pre-filled where the prospectus states it: RMS 40%, MPSGS 40%, MASF 35%; editable), with optional VAT on commission, and shows what you receive. Tick **Sold** to count it as received. US shows use $. |

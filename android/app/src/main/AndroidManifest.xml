@@ -53,6 +53,17 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/deadline_widget_info" />
         </receiver>
+
+        <!-- Sunday summary: fires weekly, re-armed after reboot or update -->
+        <receiver
+            android:name=".WeeklySummary"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="uk.co.ateliermulliner.calltoartists.WEEKLY_SUMMARY" />
+            </intent-filter>
+        </receiver>
     </application>
 
     <!-- Permissions -->
@@ -61,4 +72,5 @@
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 </manifest>
